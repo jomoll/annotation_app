@@ -132,8 +132,9 @@ h1,h2,h3,h4,h5,h6{ letter-spacing:-.01em; }
 .report-meta{ font-size:13px; color:var(--text-dim); line-height:1.5; }
 
 /* ---- linked sentences (hover highlighting) ---- */
-.lnk{ text-decoration:underline dotted rgba(8,145,178,.45); text-underline-offset:3px; text-decoration-thickness:1px; cursor:default; border-radius:3px; }
-.lnk.hl{ background:var(--accent-bg-2); text-decoration-color:var(--accent); }
+.lnk{ text-decoration:underline dotted rgba(8,145,178,.45); text-underline-offset:3px; text-decoration-thickness:1px; cursor:pointer; border-radius:3px; }
+.lnk:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.lnk.hl{ background:var(--link-highlight); text-decoration-color:var(--accent); }
 
 /* ---- scale definitions ---- */
 .scale-def{ font-size:13.5px; color:var(--text-dim); line-height:1.55; margin:2px 0 0; }

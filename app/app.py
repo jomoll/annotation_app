@@ -232,13 +232,15 @@ def _highlights_on() -> bool:
 
 
 def _linked_html(text: str, spans: list[tuple[int, int, list[int]]]) -> str:
-    """Escape `text`, wrapping each (start, end, link ids) span in a hoverable <span>."""
+    """Escape `text`, wrapping each linked sentence in a keyboard-accessible span."""
     out, pos = [], 0
     for start, end, ids in sorted(spans):
         if start < pos:
             continue
         out.append(_esc(text[pos:start]))
-        out.append(f'<span class="lnk" data-l="{",".join(str(i) for i in sorted(set(ids)))}">{_esc(text[start:end])}</span>')
+        link_ids = ",".join(str(i) for i in sorted(set(ids)))
+        out.append(f'<span class="lnk" data-l="{link_ids}" role="link" tabindex="0" '
+                   f'title="Jump to matching sentence">{_esc(text[start:end])}</span>')
         pos = end
     out.append(_esc(text[pos:]))
     return "".join(out)
@@ -278,28 +280,59 @@ _LINK_HANDLER_JS = """
     document.removeEventListener('mouseover', window.__lnkOver);
     document.removeEventListener('mouseout', window.__lnkOut);
   }
+  if (window.__lnkActivate) {
+    document.removeEventListener('click', window.__lnkActivate);
+    document.removeEventListener('keydown', window.__lnkActivate);
+  }
   const ids = el => (el.dataset.l || '').split(',');
-  function clear(){ document.querySelectorAll('.lnk.hl').forEach(x => x.classList.remove('hl')); }
+  const linkColor = id => `hsl(${Number(id) * 137.508 % 360} 85% 55% / .35)`;
+  function highlightBackground(matches) {
+    const colors = matches.map(linkColor);
+    if (colors.length === 1) return colors[0];
+    const stops = colors.map((color, i) =>
+      `${color} ${i * 100 / colors.length}% ${(i + 1) * 100 / colors.length}%`);
+    return `linear-gradient(to bottom, ${stops.join(', ')})`;
+  }
+  function clear() {
+    document.querySelectorAll('.lnk.hl').forEach(x => {
+      x.classList.remove('hl');
+      x.style.removeProperty('--link-highlight');
+    });
+  }
   window.__lnkOver = function(e){
     const t = e.target.closest ? e.target.closest('.lnk') : null;
     clear(); if (!t) return;
-    const mine = ids(t); const box = t.closest('[data-testid="stVerticalBlockBorderWrapper"]');
-    let first = null;
+    const mine = ids(t);
     document.querySelectorAll('.lnk').forEach(x => {
-      if (ids(x).some(i => mine.includes(i))) {
+      const matches = ids(x).filter(i => mine.includes(i));
+      if (matches.length) {
+        x.style.setProperty('--link-highlight', highlightBackground(matches));
         x.classList.add('hl');
-        if (!first && x !== t && x.closest('[data-testid="stVerticalBlockBorderWrapper"]') !== box) first = x;
       }
     });
-    if (first) first.scrollIntoView({block: 'nearest', behavior: 'smooth'});
   };
   window.__lnkOut = function(e){
     const t = e.target.closest ? e.target.closest('.lnk') : null;
     const to = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('.lnk') : null;
     if (t && !to) clear();
   };
+  window.__lnkActivate = function(e) {
+    if (e.type === 'keydown' && e.key !== 'Enter') return;
+    const link = e.target.closest?.('.lnk');
+    if (!link) return;
+    const pane = el => el.closest('.st-key-panel_ref, .st-key-panel_cand, .st-key-report_ref, .st-key-report_cand');
+    const sourcePane = pane(link);
+    const mine = ids(link);
+    const match = Array.from(document.querySelectorAll('.lnk')).find(other =>
+      other !== link && pane(other) !== sourcePane && ids(other).some(id => mine.includes(id)));
+    if (!match) return;
+    e.preventDefault();
+    match.scrollIntoView({block: 'center', behavior: 'smooth', container: 'nearest'});
+  };
   document.addEventListener('mouseover', window.__lnkOver);
   document.addEventListener('mouseout', window.__lnkOut);
+  document.addEventListener('click', window.__lnkActivate);
+  document.addEventListener('keydown', window.__lnkActivate);
 })();
 """
 
@@ -546,10 +579,10 @@ def cases_page(rater_slug: str, preview_modality: str | None = None, modality: s
     else:
         col_ref, col_cand = st.columns(2)
         with col_ref:
-            with st.container(border=True):
+            with st.container(border=True, key="report_ref"):
                 _render_reference(case["reference"], spans=ref_spans)
         with col_cand:
-            with st.container(border=True):
+            with st.container(border=True, key="report_cand"):
                 _render_candidate(case["candidate"], pos_in_study, n_in_study, spans=cand_spans)
         with st.container(border=True):
             _questions()
@@ -683,7 +716,7 @@ def main():
         if "hl_on" not in st.session_state:
             st.session_state["hl_on"] = HIGHLIGHT_DEFAULT
         st.toggle("Highlight matching findings", key="hl_on",
-                  help="Hover a sentence in one report to light up the corresponding sentence(s) in the other. "
+                  help="Hover a sentence to highlight its matches. Click it or press Enter to jump to the first match. "
                        "Matches were precomputed automatically and can be wrong or missing — they are a "
                        "navigation aid, not a judgment.")
     st.caption(f"{APP_TITLE} · research prototype · not for clinical use")
