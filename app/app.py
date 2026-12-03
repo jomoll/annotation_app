@@ -107,7 +107,7 @@ def _rater_modality_label(rater_slug: str) -> tuple[str, str]:
     return key or "", MODALITIES.get(key or "", MODALITY_LABEL)
 
 
-def overview_page(rater_slug: str):
+def overview_page(rater_slug: str, cases_label: str):
     mod_key, mod_label = _rater_modality_label(rater_slug)
     mod_cases = [c for c in CASES if c["modality"] == mod_key] if mod_key else CASES
     n_cands = len({c["candidate_id"] for c in mod_cases}) or len(CANDIDATE_IDS)
@@ -162,9 +162,8 @@ def overview_page(rater_slug: str):
                 st.markdown(f"**{i+1}. {q['title']}**")
                 _render_scale_definitions(q)
 
-    if st.button("Go to cases →", type="primary"):
-        st.session_state["page"] = "cases"
-        st.rerun()
+    st.button("Go to cases →", type="primary",
+              on_click=st.session_state.update, args=({"navigation": cases_label},))
 
 
 def _render_scale_definitions(q: dict):
@@ -608,16 +607,18 @@ def main():
         page_labels.pop("cases")
         for m in tab_mods:
             page_labels[f"cases:{m}"] = f"Cases · {MODALITIES[m]}"
-    nav_options = ["Overview"] + [page_labels[k] for k in page_labels
-                                  if k.startswith("cases")] + (["Admin: Ratings"] if is_admin else [])
-    if "page" not in st.session_state:
-        st.session_state["page"] = "overview"
-    current_label = page_labels.get(st.session_state["page"], "Overview")
+    case_labels = [label for key, label in page_labels.items() if key.startswith("cases")]
+    nav_options = ["Overview", *case_labels] + (["Admin: Ratings"] if is_admin else [])
+    selected = st.session_state.get("navigation")
+    if selected == "Cases" and selected not in case_labels:
+        st.session_state["navigation"] = case_labels[0]
+    elif selected not in nav_options:
+        st.session_state["navigation"] = "Overview"
 
     nav_col, user_col = st.columns([3, 1])
     with nav_col:
         page = st.radio("Navigation", nav_options, horizontal=True, label_visibility="collapsed",
-                        index=nav_options.index(current_label) if current_label in nav_options else 0)
+                        key="navigation")
         st.session_state["page"] = {v: k for k, v in page_labels.items()}[page]
     with user_col:
         u1, u2 = st.columns([2, 1])
@@ -635,7 +636,7 @@ def main():
     st.divider()
 
     if st.session_state["page"] == "overview":
-        overview_page(slug)
+        overview_page(slug, cases_label=case_labels[0])
     elif st.session_state["page"] == "cases":
         cases_page(slug)
     elif st.session_state["page"].startswith("cases:"):
