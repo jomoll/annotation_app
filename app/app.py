@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 
 import pandas as pd
 import streamlit as st
@@ -246,9 +247,16 @@ def _linked_html(text: str, spans: list[tuple[int, int, list[int]]]) -> str:
 def _link_spans(case: dict, side: str) -> dict[str, list[tuple[int, int, list[int]]]]:
     """{section: [(start, end, [link ids])]} for one side ("ref" or "cand") of the case's links."""
     by_section: dict[str, dict[tuple[int, int], list[int]]] = {}
+    report = case["reference" if side == "ref" else "candidate"]
     for i, link in enumerate(case.get("links") or []):
         loc = link[side]
-        by_section.setdefault(loc["section"], {}).setdefault((loc["start"], loc["end"]), []).append(i)
+        section, start, end = loc["section"], loc["start"], loc["end"]
+        # The sentence splitter can attach a Markdown heading to the first sentence below it.
+        heading = re.match(r"(?:\s*#{1,6}[ \t]+[^\n]*(?:\n|$))+\s*", report[section][start:end])
+        if heading:
+            start += heading.end()
+        if start < end:
+            by_section.setdefault(section, {}).setdefault((start, end), []).append(i)
     return {sec: [(a, b, ids) for (a, b), ids in d.items()] for sec, d in by_section.items()}
 
 
