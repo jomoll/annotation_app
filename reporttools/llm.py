@@ -8,7 +8,7 @@ Configure with environment variables:
 
     ANNOTATION_LLM_URL      base URL ending in /v1          (default http://localhost:8000/v1)
     ANNOTATION_LLM_MODEL    model name served at that URL   (required)
-    ANNOTATION_LLM_KEY      bearer token, if the server wants one
+    ANNOTATION_LLM_KEY      bearer token (falls back to OPENAI_API_KEY)
     ANNOTATION_LLM_WORKERS  concurrent requests             (default 16)
     ANNOTATION_LLM_CACHE    sqlite cache file               (default data/.llm_cache.sqlite)
     ANNOTATION_LLM_MAX_TOKENS  claim-extraction answer budget (default 700); raise it, e.g. to 4096,
@@ -49,7 +49,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 
 BASE_URL = os.environ.get("ANNOTATION_LLM_URL", "http://localhost:8000/v1").rstrip("/")
 MODEL = os.environ.get("ANNOTATION_LLM_MODEL", "")
-API_KEY = os.environ.get("ANNOTATION_LLM_KEY", "EMPTY")
+API_KEY = os.environ.get("ANNOTATION_LLM_KEY") or os.environ.get("OPENAI_API_KEY") or "EMPTY"
 MAX_WORKERS = int(os.environ.get("ANNOTATION_LLM_WORKERS", "16"))
 CACHE_PATH = os.environ.get("ANNOTATION_LLM_CACHE", str(_ROOT / "data" / ".llm_cache.sqlite"))
 # Module-level so a caller can switch it on (precompute_links.py --no-think). Thinking and
@@ -148,7 +148,11 @@ def chat(prompt: str, *, system: str = "", max_tokens: int = 256,
     msgs = ([{"role": "system", "content": system}] if system else []) + \
            [{"role": "user", "content": prompt}]
     payload = {"model": model, "messages": msgs, "max_tokens": max_tokens, "temperature": 0}
-    if NO_THINK:
+    if model.startswith("gpt-6-luna"):
+        payload["max_completion_tokens"] = payload.pop("max_tokens")
+        payload.pop("temperature")
+        payload["reasoning_effort"] = "none"
+    elif NO_THINK:
         payload["chat_template_kwargs"] = {"enable_thinking": False}
 
     t0 = time.time()
