@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 APP_TITLE = "Radiology Report Annotation"
-APP_SUBTITLE = "Reader study · reference vs. model-generated reports"
+APP_SUBTITLE = "Brain MRI Reader Study · Evaluation of Model-Generated Reports Against Radiologist-Written References"
 # Modalities in the pool. Every case carries a "modality" key (missing -> the first one here). A rater
 # is bound to ONE modality: new raters are routed to the first modality in this order that still has
 # fewer than RATERS_PER_MODALITY raters, then get STUDIES_PER_RATER of its studies, least-covered-first.
